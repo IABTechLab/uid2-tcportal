@@ -1,3 +1,4 @@
+import path from 'path';
 import request from 'supertest';
 
 import app from './app';
@@ -43,8 +44,8 @@ describe('tcportal app', () => {
       expect(res.text).toBe('OK');
     });
 
-    it.each(['/', '/privacy'])('renders %s', async (path) => {
-      const res = await request(app).get(path);
+    it.each(['/', '/privacy'])('renders %s', async (url) => {
+      const res = await request(app).get(url);
       expect(res.status).toBe(200);
       expect(res.type).toBe('text/html');
     });
@@ -117,6 +118,44 @@ describe('tcportal app', () => {
       const res = await submit({ step: 'email_prompt', idType: 'email', email: 'user@example.com' });
       expect(res.status).toBe(400);
       expect(mockedCreateAssessment).not.toHaveBeenCalled();
+    });
+  });
+
+  describe.each(['views_uid2', 'views_euid'])('country code in %s', (viewFolder) => {
+    const originalViews = app.get('views');
+    const unknownCountryCode = 'ZZ\\unknown';
+
+    beforeAll(() => app.set('views', path.join(__dirname, '..', viewFolder)));
+    afterAll(() => app.set('views', originalViews));
+
+    it.each(['phone', 'email'])('rejects an unknown country code for the %s id type', async (idType) => {
+      mockedCreateAssessment.mockResolvedValue(false);
+
+      const res = await submit({
+        step: 'email_prompt', idType, email: 'user@example.com', phone: '1', recaptcha: 'token-1', countryCode: unknownCountryCode,
+      });
+
+      expect(res.status).toBe(400);
+      expect(res.text).not.toContain(unknownCountryCode);
+      expect(mockedCreateAssessment).not.toHaveBeenCalled();
+    });
+
+    it('keeps a valid country code after a phone validation error', async () => {
+      const res = await submit({
+        step: 'email_prompt', idType: 'phone', email: '', phone: '123', recaptcha: 'token-1', countryCode: 'US',
+      });
+
+      expect(res.status).toBe(200);
+      expect(res.text).toContain('<select id="input_country_code" data-selected-country="US">');
+    });
+
+    it('renders the country code only as a data attribute', async () => {
+      const html = await new Promise<string>((resolve, reject) => {
+        app.render('index', { countryCode: unknownCountryCode }, (err, out) => (err ? reject(err) : resolve(out)));
+      });
+
+      expect(html.split(unknownCountryCode)).toHaveLength(2);
+      expect(html).toContain(`data-selected-country="${unknownCountryCode}"`);
     });
   });
 
