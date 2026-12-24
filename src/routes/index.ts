@@ -51,7 +51,7 @@ const validateAndNormalizePhone = (countryCode: string, phone: string) => {
 const EmailPromptRequest = z.object({
   email: z.string(),
   // The form submits an empty country code when the user enters an email.
-  countryCode: z.string().refine((code) => code === '' || countryDict.has(code), 'Unknown country code').optional(),
+  countryCode: z.string().refine((code) => code === '' || countryDict.has(code)).optional(),
   phone: z.string().optional(),
   recaptcha: z.string().min(1, 'reCAPTCHA token is required'),
   idType: z.string().optional(),
